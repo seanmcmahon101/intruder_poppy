@@ -47,7 +47,9 @@ struct Playground {
         var length = duration
         switch act {
         case .walk: length = max(0.88, distance/340)
-        case .jump, .pounce: length = max(1.06, min(1.65,0.89+distance/2100))
+        case .jump, .pounce:
+            length = max(1.06, min(1.65,0.89+distance/2100))
+            if act == .pounce { length += 1.05 }
         case .chase: length = max(1.25,distance/1080)
         default: break
         }
@@ -80,6 +82,19 @@ struct Playground {
         round += 1
     }
 
+    mutating func clockDuringHunt(_ dt: CGFloat) { clock += dt }
+
+    mutating func resume(at x: CGFloat, facing: CGFloat) {
+        // Resume from the landing point, with no jump back to the old itinerary.
+        beats = [Beat(act:.sit,start:x,end:x,duration:2.5,facing:facing)]
+        elapsed = 0
+        let edge: CGFloat = x < width/2 ? 0 : 1
+        if min(x,width-x) > margin+1 { append(.walk,to:edge) }
+        if beats.last!.facing == (edge == 0 ? -1 : 1) { append(.scratch,3.4) }
+        append(.sit,2.2)
+        chase()
+    }
+
     mutating func advance(_ delta: CGFloat) {
         elapsed += delta
         clock += delta
@@ -94,6 +109,21 @@ struct Playground {
         let beat = beats[0], t = elapsed/beat.duration
         let travel = abs(beat.end-beat.start)
         var pose = Pose(beat.act,t,clock:clock,facing:beat.facing,travel:travel)
+        if beat.act == .pounce {
+            let start = unit(elapsed/1.05)
+            let flight = unit((elapsed-1.05)/(beat.duration-1.05))
+            pose = Pose(.pounce,flight,clock:clock,facing:beat.facing,travel:travel)
+            if start < 1 {
+                pose.preparePounce(start)
+                pose.expression.lookX = beat.facing
+                pose.expression.lookY = 0.5
+                pose.mouseSpeed = 1-ramp(start,0,0.18)
+                pose.mouseTurn = 1-2*pulse(start,0.15,0.26,0.8,1)
+            } else {
+                pose.stalk = 1-ramp(flight,0,0.24)
+                pose.crouch = max(pose.crouch,0.92*pose.stalk)
+            }
+        }
         if beat.act == .escape {
             if elapsed < 1.01 {
                 pose = Pose(.escape,elapsed/1.01,clock:clock,facing:beat.facing)

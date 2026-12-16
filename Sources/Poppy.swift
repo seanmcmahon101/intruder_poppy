@@ -7,20 +7,29 @@ extension Canvas {
         let bob = (4 - 4*cos(2*p.stride)) * p.gait + (8 - 9*cos(2*p.stride)) * p.run
         let down = 51*p.crouch + 24*move + 24*p.run + 93*p.sleep - 19*p.scratch - bob
                  + 41*p.focus + 23*p.peek + 4*sin(2*p.rake)*p.scratch
-        let hipX = -10*d - d*(29*move + 34*p.sleep + 25*p.reach - 52*p.scratch)
-        let hipY = -48 - bob - 25*p.lift - 13*p.gait
-        let neckX = d * (36*move + 19*p.reach + 41*p.sleep + 74*p.scratch + 9*p.crouch + 27*p.focus)
+        let hipX = -10*d - d*(29*move + 34*p.sleep + 25*p.reach - 52*p.scratch + 69*p.stalk + 19*p.wiggle)
+        let hipY = -48 - bob - 25*p.lift - 13*p.gait - 27*p.stalk - 6*abs(p.wiggle)
+        let neckX = d * (36*move + 19*p.reach + 41*p.sleep + 74*p.scratch + 9*p.crouch + 27*p.focus + 25*p.stalk)
         let neckY = -139 + down * 0.72 - p.breath*2 - 21*p.lift + p.pitch*25
-        let headX = neckX + d * (12*move + 16*p.run + 14*p.sleep - 45*p.scratch + 11*p.focus)
-        let headY = -195 + down - p.breath*2.8 - 22*p.lift + p.pitch*38 + 21*p.sleep
+        let headX = neckX + d * (12*move + 16*p.run + 14*p.sleep - 45*p.scratch + 11*p.focus + 14*p.stalk)
+        let headY = -195 + down - p.breath*2.8 - 22*p.lift + p.pitch*38 + 21*p.sleep + 26*p.stalk
         let frontX = neckX + d*(6 + 17*move)
         let backX = hipX - d*(15*move)
-        oval(d*(42*p.scratch-7), -3, 76 + move*40 + p.sleep*45, 7, rgb(0x21141c,0.16*(1-p.lift)))
+        oval(d*(42*p.scratch-7-21*p.stalk), -3, 76 + move*40 + p.sleep*45 + 40*p.stalk, 7, rgb(0x21141c,0.16*(1-p.lift)))
         tail(p, hipX, hipY)
         // Interpolate each paw from its seated position without cross-fading legs.
         if move > 0 {
             leg(p,x:backX,y:hipY,rear:true,far:true)
             if move >= 0.58 { leg(p,x:frontX,y:neckY+37,rear:false,far:true) }
+        }
+        if p.stalk > 0 {
+            for s: CGFloat in [-1,1] {
+                let legX = d*(-10-69*p.stalk+35*s)
+                let bounce = max(0,s*p.wiggle)
+                let foot = pt(legX+d*5*bounce,-12-10*bounce)
+                limb(from:pt(hipX+28*d*s,hipY+9),via:pt(legX-8*d,-41),to:foot,
+                     color:coal,far:s > 0)
+            }
         }
         // The chest follows the shoulders while the haunches stay over the back feet.
         group(hipX, hipY, sx:d) {
@@ -54,7 +63,7 @@ extension Canvas {
                     group(0,0,sx:s) {
                         if s < 0 { fill(Line(24,0).q(41,-24,56,2).q(61,40,35,43).l(24,42),ginger) }
                         stroke(Line(43,-8).q(15,-8,28,32),dark,3)
-                        if move == 0 { oval(35,37,18,10,cream,3.3) }
+                        if move == 0 && p.stalk == 0 { oval(35,37,18,10,cream,3.3) }
                     }
                 }
             }
@@ -68,10 +77,12 @@ extension Canvas {
             group(0,0,alpha:(1-move)*(1-p.scratch)*(1-p.sleep)) {
                 for s: CGFloat in [-1,1] {
                     let active = s == d
+                    let lift = max(0,s*p.bat)
                     let x = -1 + s*16 + d*(59*p.sleep + 20*p.focus + (active ? 57*p.tap : 0))
-                    let pawY = -12 - (active ? 32*p.tap + 20*sin(p.tap * .pi) : 0)
+                          + d*50*p.stalk + s*65*lift
+                    let pawY = -12 - (active ? 32*p.tap + 20*sin(p.tap * .pi) : 0) - 85*lift
                     let y = min(-35,neckY+64)
-                    limb(from:pt(neckX+21*s,y), via:pt((x+neckX)/2+s*14,pawY-18), to:pt(x,pawY),
+                    limb(from:pt(neckX+21*s,y), via:pt((x+neckX)/2+s*14,pawY-18+48*lift), to:pt(x,pawY),
                          color:s < 0 ? ginger : coal, far:false)
                 }
             }
@@ -93,6 +104,17 @@ extension Canvas {
         group(headX,headY,rotate:p.tilt,sx:1+0.07*p.crouch,sy:1-0.12*p.crouch-0.08*p.sleep) {
             face(p.expression)
         }
+        if p.affection > 0 {
+            let t = p.affection
+            let r = 0.92*pulse(t,0,0.16,0.73,1)
+            if r > 0 {
+                group(50*sin(t*4),-286-76*t,rotate:-0.17,sx:r,sy:r,alpha:r) {
+                    let heart = Line(0,17).c(-38,-5,-11,-25,0,-10).c(11,-25,38,-5,0,17).close()
+                    shape(heart,rgb(0xff7183),2.8)
+                    oval(-9,-8,3.8,2.2,cream)
+                }
+            }
+        }
         if p.scratch > 0 { scratching(p) }
         if p.sleep > 0 {
             group(headX,0,alpha:p.sleep) {
@@ -102,15 +124,15 @@ extension Canvas {
     }
 
     private func tail(_ p: Pose, _ x: CGFloat, _ y: CGFloat) {
-        let moving = p.gait + p.lift + p.sleep + p.scratch
+        let moving = p.gait + p.lift + p.sleep + p.scratch + p.stalk
         let side = p.tailSide
         let wave = mix(23*p.swing + 11*sin(p.time*3.8), 12*sin(p.stride),p.gait)
-        let length = 135 + 18*p.gait + wave + 17*p.lift - 17*p.sleep
-        let tipX = x + side*min(length, p.tailRoom - abs(x) - 16)
-        let tipY = y - 73 - 17*mix(cos(p.time*2.2),cos(p.stride),p.gait) - p.gait*38 + 55*p.lift + 48*p.sleep
+        let length = 135 + 18*p.gait + wave + 17*p.lift - 17*p.sleep - 39*p.stalk + 36*p.tailFlick
+        let tipX = x + side*min(length, p.tailRoom - abs(x) - 16, 256-abs(x))
+        let tipY = y - 73 - 17*mix(cos(p.time*2.2),cos(p.stride),p.gait) - p.gait*38 + 55*p.lift + 48*p.sleep - 58*p.stalk - 20*p.tailFlick
         let a = pt(x,y+17)
         let b = pt(x+side*91,y+37-38*moving)
-        let c = pt(tipX-side*wave, tipY+86-69*p.lift-74*p.sleep)
+        let c = pt(tipX-side*wave, tipY+86-69*p.lift-74*p.sleep-50*p.stalk)
         let end = pt(tipX,tipY)
         let line = Line(a.x,a.y).c(b.x,b.y,c.x,c.y,end.x,end.y)
         stroke(line,outline,27)

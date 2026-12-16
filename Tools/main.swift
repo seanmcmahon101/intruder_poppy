@@ -30,6 +30,25 @@ func encode(_ path: String, _ count: Int = 1, _ frame: (Int)->CGImage) throws {
 }
 
 if CommandLine.arguments.contains("--preview") {
+    // Use an artificial pointer in the demo, independent of the real desktop.
+    var demo = Playground(width:1850)
+    var cursor = CursorPlay()
+    try encode(".build/Cursor.gif",160) { i in
+        let t = CGFloat(i)/20
+        let pet = 888+70*sin(t*7)*pulse(t,0,0.1,0.5,0.9)
+        let x = mix(pet,1730,ramp(t,1.9,2.32))-1300*ramp(t,2.82,3.36)
+        let y = 234-45*ramp(t,2.1,3.8)+520*ramp(t,5.1,5.35)
+        let scene = cursor.update(0.05,pointer:pt(x,y),stage:&demo)
+        return bitmap(740,310) { c in
+            c.gradient(pt(0,0),pt(0,310),[rgb(0xd4e9e5),rgb(0x9dc5c6)])
+            c.group(scene.x*0.4,306-scene.pose.height*0.4,sx:0.4,sy:0.4) { c.poppy(scene.pose) }
+            c.group(x*0.4,306-y*0.4) {
+                let arrow = Line(0,0).l(0,20).l(5,15).l(9,23).l(13,21).l(9,13).l(16,13).close()
+                c.stroke(arrow,white,3.2)
+                c.fill(arrow,outline)
+            }
+        }
+    }
     // A short loop drawn with the same poses as the app.
     var stage = Playground(width:650/0.46)
     let frames = Int(stage.beats.map(\.duration).reduce(0,+)*20)

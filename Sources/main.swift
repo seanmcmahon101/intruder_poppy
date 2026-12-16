@@ -57,7 +57,7 @@ final class StageWindow: NSPanel {
         // transitions always get their own freshly drawn frames.
         let id = Int(pose.dir) * (pose.run == 1 ? 2 : 1)
         if cycleID != id { cycleID = id; cycle.removeAll() }
-        if pose.gait == 1 && pose.expression.open == 1 && pose.tailRoom > 259 {
+        if !pose.tracking && pose.gait == 1 && pose.expression.open == 1 && pose.tailRoom > 259 {
             let frame = Int((pose.stride/tau*24).rounded()) % 24
             if let cached = cycle[frame] { return cached }
             var step = pose
@@ -113,10 +113,12 @@ final class PoppyApp: NSObject, NSApplicationDelegate {
     private let status = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
     private let toggle = NSSwitch()
     private let stage = StageWindow()
+    private var cursor = CursorPlay()
     private var play = Playground(width:3000)
     private var area = CGRect.zero
     private var scale: CGFloat = 0.38
     private var timer: Timer?
+    private var lastScene: Scene?
     private var lastTick = 0.0
     private var fps = 0.0
     private var asleep = false
@@ -214,23 +216,27 @@ final class PoppyApp: NSObject, NSApplicationDelegate {
         if visible != area {
             area = visible
             scale = min(0.38,visible.width/900,visible.height/820)
+            cursor.reset()
+            lastScene = nil
             play = Playground(width:area.width/scale)
             stage.place(in:area,scale:scale)
         }
         lastTick = ProcessInfo.processInfo.systemUptime
-        render()
+        render(lastScene)
     }
 
     @objc private func tick() {
         let now = ProcessInfo.processInfo.systemUptime
         let dt = min(0.1,max(0,now-lastTick))
         lastTick = now
-        play.advance(dt)
-        render()
+        let point = NSEvent.mouseLocation
+        let pointer = area.contains(point) ? pt((point.x-area.minX)/scale,(point.y-area.minY)/scale) : nil
+        render(cursor.update(dt,pointer:pointer,stage:&play))
     }
 
-    private func render() {
-        let scene = play.scene
+    private func render(_ current: Scene? = nil) {
+        let scene = current ?? play.scene
+        lastScene = scene
         stage.displayScene(scene,scale:scale)
         if timer == nil || fps != scene.fps {
             timer?.invalidate()
@@ -247,6 +253,7 @@ final class PoppyApp: NSObject, NSApplicationDelegate {
             precondition(play.clock > 0 && stage.isVisible && stage.ignoresMouseEvents)
             precondition(!stage.canBecomeKey && stage.cat.contents != nil && stage.contentView!.layer != nil)
             precondition(status.button?.window != nil && status.menu?.items.count == 3)
+            cursor.reset()
             for _ in 0..<900 {
                 play.advance(0.1)
                 autoreleasepool { render() }
@@ -255,6 +262,19 @@ final class PoppyApp: NSObject, NSApplicationDelegate {
                 precondition(stage.frame.minY >= area.minY-1)
             }
             precondition(observed == Set(Act.allCases))
+            play = Playground(width:area.width/scale)
+            var phases = Set<Hunt.Phase>()
+            for i in 0..<420 {
+                let t = CGFloat(i)/30
+                let path = pt(mix(35,play.width-45,ramp(t,0.55,1.3)),245)
+                let frame = cursor.update(1.0/30,pointer:path,stage:&play)
+                autoreleasepool { render(frame) }
+                if let action = cursor.hunt?.phase { phases.insert(action) }
+                precondition(stage.cat.position.x >= 0 && stage.cat.position.x <= area.width)
+                precondition(stage.cat.frame.maxY <= stage.frame.height)
+            }
+            precondition(phases.contains(.wiggle) && phases.contains(.leap) && phases.contains(.inspect))
+            print("PASS: simulated pointer in native overlay, stalk, pounce and reaction")
             toggle.performClick(nil)
             precondition(!enabled && timer == nil && !stage.isVisible)
             toggle.performClick(nil)

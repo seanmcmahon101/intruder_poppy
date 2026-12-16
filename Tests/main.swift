@@ -107,3 +107,70 @@ for t: CGFloat in [0.24,0.65] {
 let airborne = Pose(.escape,0.365,clock:0.3,facing:1)
 precondition(airborne.mouseHeight > 330 && airborne.expression.lookY < -0.8)
 print("PASS: compact wall strokes, two paw taps and eyes tracking the mouse")
+
+// Supply pointer positions to the simulation, never to the user's mouse.
+do {
+    var stage = Playground(width:3200)
+    var cursor = CursorPlay()
+    let center = stage.scene.x
+    for i in 0..<600 {
+        _ = cursor.update(1.0/30,pointer:pt(1200,1000),stage:&stage)
+        precondition(cursor.hunt == nil,"A stationary pointer started a hunt at frame \(i)")
+    }
+    stage = Playground(width:3200)
+    cursor.reset()
+    var love = false, tapped = false
+    for i in 0..<90 {
+        let point = i < 55 ? pt(center+68*sin(CGFloat(i)*0.32),207) : pt(center-140+CGFloat(i-55)*4,40)
+        let pose = cursor.update(1.0/30,pointer:point,stage:&stage).pose
+        if pose.affection > 0 && pose.expression.open < 0.1 { love = true }
+        if pose.bat < -0.75 { tapped = true }
+    }
+    precondition(love && tapped)
+}
+print("PASS: ignores a resting pointer, enjoys head strokes and bats at a low cursor")
+
+for width: CGFloat in [900,2800,5900,12000] {
+    for direction: CGFloat in [-1,1] {
+        var stage = Playground(width:width)
+        var cursor = CursorPlay()
+        var last = stage.scene.x
+        var phases = Set<Hunt.Phase>()
+        var positive = false, negative = false
+        var completed = false
+        var reversed = false
+        var maxRun: CGFloat = 0
+        var t: CGFloat = 0
+        var dt: CGFloat = 1/14
+        let target = direction > 0 ? width-62 : 62
+        while t < 16 {
+            t += dt
+            let start = direction > 0 ? 10 : width-10
+            let tx = mix(start,target,ramp(t,0.45,1.15))
+            let pointer = pt(reversed ? width-tx : tx,260)
+            let scene = cursor.update(dt,pointer:pointer,stage:&stage)
+            precondition(scene.x >= 180 && scene.x <= width-180)
+            precondition(abs(scene.x-last) <= 1700*dt+1,"Position jump at \(t)")
+            last = scene.x
+            if let hunt = cursor.hunt {
+                precondition(scene.mouseX == nil)
+                phases.insert(hunt.phase)
+                if hunt.phase == .sprint && width == 5900 && t > 1.42 { reversed = true }
+                maxRun = max(maxRun,scene.pose.run)
+                if scene.pose.wiggle > 0.7 { positive = true }
+                if scene.pose.wiggle < -0.7 { negative = true }
+            } else if !phases.isEmpty {
+                precondition(abs(stage.scene.x-scene.x) < 1)
+                precondition(scene.pose.height == 0)
+                completed = true
+                break
+            }
+            dt = 1/scene.fps
+        }
+        precondition(completed && phases.contains(.wiggle) && phases.contains(.leap) && phases.contains(.inspect))
+        precondition(positive && negative)
+        if width > 900 { precondition(maxRun > 0.9) }
+        if width < 12000 { precondition(abs(last-(reversed ? width-target : target)) < 210) }
+    }
+}
+print("PASS: pointer pursuit, turns, hip wiggles, bounded jumps and continuous landings")

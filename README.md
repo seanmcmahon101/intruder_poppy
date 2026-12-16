@@ -2,7 +2,17 @@
 
 Poppy is a little calico cat for the macOS menu bar. She walks along the bottom of your primary display, hops over imaginary obstacles, scratches at the edges and trades playful taps with a tiny mouse. When she gets tired, she curls up for a nap.
 
-![Poppy walking, scratching, chasing a mouse and napping](Docs/Poppy.gif)
+![Poppy enjoying head scratches, following a cursor and wiggling before a pounce](Docs/Cursor.gif)
+
+## Play with her
+
+- Slowly stroke the top of her head while she sits or naps. Watch for the heart.
+- Move the pointer near her front paws and she’ll take a little swipe.
+- Sweep the pointer along the bottom of the screen. When she’s in the mood, she’ll give chase. Look for the butt wiggle and try to dodge her jump.
+
+Poppy takes breaks between chases. When the cursor is high up, she runs underneath it and jumps as high as she can.
+
+![Poppy walking, scratching and chasing her toy mouse](Docs/Poppy.gif)
 
 ## Bring Poppy home
 
@@ -18,6 +28,8 @@ The app is locally signed and has no Apple notarisation. macOS may warn you on f
 
 Poppy uses Swift, AppKit, Core Graphics and Core Animation. Her coat, eyes, paws and moving tail are drawn in code. The transparent window ignores clicks and follows the usable bottom edge above the Dock. Switching Poppy off stops the animation timer. She also pauses when the display sleeps.
 
+While the animation runs, Poppy samples the current pointer position with AppKit. She never moves your pointer, captures clicks or saves a cursor history.
+
 There are no external dependencies, trackers or network calls. The original cat photos stay private.
 
 ## Build and test
@@ -30,6 +42,6 @@ Run the following on a Mac with Xcode and its command-line tools.
 dist/Poppy.app/Contents/MacOS/Poppy --smoke-test
 ```
 
-The first command checks motion on five desktop sizes and rasterises every action in both directions. The smoke test needs a logged-in graphical session. It exercises the live menu, switch, animation layers and pause/resume logic without registering a login item.
+The first command checks motion on five desktop sizes and rasterises every action in both directions. The smoke test needs a logged-in graphical session. It exercises the live menu, switch, animation layers, simulated cursor activity and pause/resume logic without registering a login item.
 
-The universal app and release archive are in `dist/`. Run `./build.sh preview` to regenerate the short animation in `.build/Poppy.gif`.
+The universal app and release archive are in `dist/`. Run `./build.sh preview` to regenerate the animations in `.build/Poppy.gif` and `.build/Cursor.gif`.

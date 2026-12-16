@@ -22,6 +22,12 @@ struct Pose {
     var crouch: CGFloat = 0
     var sleep: CGFloat = 0
     var scratch: CGFloat = 0
+    var tracking = false
+    var stalk: CGFloat = 0
+    var wiggle: CGFloat = 0
+    var tailFlick: CGFloat = 0
+    var affection: CGFloat = 0
+    var bat: CGFloat = 0
     var focus: CGFloat = 0
     var tap: CGFloat = 0
     var peek: CGFloat = 0
@@ -146,6 +152,19 @@ struct Pose {
 }
 
 extension Pose {
+    mutating func preparePounce(_ t: CGFloat) {
+        // The shoulders settle first, then three quicker shuffles and a brief freeze.
+        stalk = ramp(t,0,0.26)
+        crouch = 0.92*stalk
+        let phase = tau*(2.7*t+1.8*t*t)
+        let shuffle = pulse(t,0.11,0.27,0.83,0.94)
+        wiggle = sin(phase)*shuffle
+        tailFlick = sin(phase-1.1)*shuffle
+        expression.alert = stalk
+        expression.open = 1-0.23*pulse(t,0.16,0.32,0.68,0.84)
+        tilt = mix(tilt,0.028*wiggle,stalk)
+    }
+
     // A planted paw travels backwards relative to the shoulder at exactly
     // the speed of the body. Only the airborne paw swings forwards.
     static func strideLength(_ running: Bool) -> CGFloat { running ? 314 : 158 }
