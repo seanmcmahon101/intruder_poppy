@@ -5,6 +5,7 @@ struct Scene {
     var x: CGFloat
     var mouseX: CGFloat?
     var fps: Double
+    var bird: Bird?
 }
 
 struct Playground {
@@ -18,13 +19,16 @@ struct Playground {
         var turn = false
     }
     let width: CGFloat
+    let height: CGFloat
+    private var lastClimb: CGFloat = -90
     private(set) var beats = [Beat]()
     private(set) var elapsed: CGFloat = 0
     private(set) var clock: CGFloat = 0
     private var round = 0
     private let margin: CGFloat = 181
 
-    init(width: CGFloat) {
+    init(width: CGFloat, height: CGFloat = 1500) {
+        self.height = max(820,height)
         self.width = max(900,width)
         append(.blep, 2.6)
         append(.walk, to:0.68)
@@ -101,7 +105,14 @@ struct Playground {
         while elapsed >= beats[0].duration {
             elapsed -= beats[0].duration
             if beats.count == 1 { plan() }
-            beats.removeFirst()
+            let completed = beats.removeFirst()
+            if completed.act == .scratch && clock-lastClimb > 54 {
+                let peak = min(1960,(height-468)*0.83)
+                let duration = max(5.5,3.8+peak/485)
+                beats.insert(Beat(act:.climb,start:completed.end,end:completed.end,
+                                  duration:duration,facing:completed.facing),at:0)
+                lastClimb = clock
+            }
         }
     }
 
@@ -145,11 +156,13 @@ struct Playground {
         let mouseX = pose.mouseOffset.map { x + $0*beat.facing }
         let fps: Double
         switch beat.act {
-        case .jump,.pounce,.chase,.escape: fps = 40
+        case .jump,.pounce,.chase,.escape,.climb: fps = 40
         case .walk,.scratch,.play: fps = 30
         case .nap where pose.sleep == 1: fps = 8
         default: fps = beat.turn ? 24 : 14
         }
-        return Scene(pose:pose,x:x,mouseX:mouseX,fps:fps)
+        var frame = Scene(pose:pose,x:x,mouseX:mouseX,fps:fps)
+        if beat.act == .climb { frame.followBird(t,width:width,height:height) }
+        return frame
     }
 }

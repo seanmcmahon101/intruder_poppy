@@ -6,6 +6,9 @@ import ServiceManagement
 final class StageWindow: NSPanel {
     let cat = CALayer()
     let mouse = CALayer()
+    let bird = CALayer()
+    private var area = CGRect.zero
+    private var expanded = false
     private let root = CALayer()
     private var cycle = [Int: CGImage]()
     private var cycleID = 0
@@ -25,7 +28,7 @@ final class StageWindow: NSPanel {
         root.masksToBounds = true
         contentView?.layer = root
         contentView?.wantsLayer = true
-        for layer in [mouse,cat] {
+        for layer in [mouse,cat,bird] {
             layer.anchorPoint = pt(0.5,0)
             root.addSublayer(layer)
         }
@@ -35,6 +38,8 @@ final class StageWindow: NSPanel {
     override var canBecomeMain: Bool { false }
 
     func place(in area: CGRect, scale: CGFloat) {
+        self.area = area
+        expanded = false
         setFrame(CGRect(origin:area.origin,size:CGSize(width:area.width,height:ceil(778*scale)+4)),display:false)
         root.frame = contentView!.bounds
         cycle.removeAll()
@@ -74,6 +79,22 @@ final class StageWindow: NSPanel {
     func displayScene(_ scene: Scene, scale: CGFloat) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        let tall = scene.pose.cling > 0 || scene.bird != nil || scene.pose.height > 365
+        if tall != expanded {
+            expanded = tall
+            let h = tall ? area.height : ceil(778*scale)+4
+            setFrame(CGRect(origin:area.origin,size:CGSize(width:area.width,height:h)),display:false)
+            root.frame = contentView!.bounds
+        }
+        bird.isHidden = scene.bird == nil
+        if let flight = scene.bird {
+            let size = ceil(156*scale)
+            bird.bounds.size = CGSize(width:size,height:size)
+            bird.position = pt(flight.point.x*scale,flight.point.y*scale-size/2)
+            bird.contents = image(bird.bounds.size,scale:scale) { art in
+                art.group(0,-74) { art.robin(flight) }
+            }
+        }
         mouse.isHidden = scene.mouseX == nil
         if let x = scene.mouseX {
             mouse.bounds.size = CGSize(width:ceil(184*scale),height:ceil(68*scale)+4)
@@ -119,6 +140,7 @@ final class PoppyApp: NSObject, NSApplicationDelegate {
     private var scale: CGFloat = 0.38
     private var timer: Timer?
     private var lastScene: Scene?
+    private var sinceDraw: CGFloat = 0
     private var lastTick = 0.0
     private var fps = 0.0
     private var asleep = false
@@ -218,7 +240,7 @@ final class PoppyApp: NSObject, NSApplicationDelegate {
             scale = min(0.38,visible.width/900,visible.height/820)
             cursor.reset()
             lastScene = nil
-            play = Playground(width:area.width/scale)
+            play = Playground(width:area.width/scale,height:area.height/scale)
             stage.place(in:area,scale:scale)
         }
         lastTick = ProcessInfo.processInfo.systemUptime
@@ -231,16 +253,24 @@ final class PoppyApp: NSObject, NSApplicationDelegate {
         lastTick = now
         let point = NSEvent.mouseLocation
         let pointer = area.contains(point) ? pt((point.x-area.minX)/scale,(point.y-area.minY)/scale) : nil
-        render(cursor.update(dt,pointer:pointer,stage:&play))
+        let frame = cursor.update(dt,pointer:pointer,stage:&play)
+        sinceDraw += dt
+        if sinceDraw >= 0.97/frame.fps || frame.fps != lastScene?.fps {
+            sinceDraw = 0
+            render(frame)
+        }
     }
 
     private func render(_ current: Scene? = nil) {
         let scene = current ?? play.scene
         lastScene = scene
         stage.displayScene(scene,scale:scale)
-        if timer == nil || fps != scene.fps {
+        // Sample short pointer gestures even during a nap, but keep the
+        // existing low redraw rate for resting poses.
+        let sampleRate = max(30,scene.fps)
+        if timer == nil || fps != sampleRate {
             timer?.invalidate()
-            fps = scene.fps
+            fps = sampleRate
             let timer = Timer(timeInterval:1/fps,target:self,selector:#selector(tick),userInfo:nil,repeats:true)
             timer.tolerance = 0.08/fps
             RunLoop.main.add(timer,forMode:.common)
@@ -254,15 +284,18 @@ final class PoppyApp: NSObject, NSApplicationDelegate {
             precondition(!stage.canBecomeKey && stage.cat.contents != nil && stage.contentView!.layer != nil)
             precondition(status.button?.window != nil && status.menu?.items.count == 3)
             cursor.reset()
-            for _ in 0..<900 {
+            play = Playground(width:area.width/scale,height:area.height/scale)
+            for _ in 0..<1100 {
                 play.advance(0.1)
                 autoreleasepool { render() }
                 observed.insert(play.beats[0].act)
                 precondition(!stage.mouse.isHidden == (play.scene.mouseX != nil))
                 precondition(stage.frame.minY >= area.minY-1)
+                precondition(stage.bird.isHidden == (play.scene.bird == nil))
+                precondition(stage.cat.frame.maxY <= stage.frame.height + 1)
             }
             precondition(observed == Set(Act.allCases))
-            play = Playground(width:area.width/scale)
+            play = Playground(width:area.width/scale,height:area.height/scale)
             var phases = Set<Hunt.Phase>()
             for i in 0..<420 {
                 let t = CGFloat(i)/30

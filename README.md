@@ -6,13 +6,21 @@ Poppy is a little calico cat for the macOS menu bar. She walks along the bottom 
 
 ## Play with her
 
+Wiggle the pointer quickly back and forth in front of Poppy. She’ll put her current activity on hold, perk up, wiggle her bum and pounce. If she’s in the air, she lands first.
+
 - Slowly stroke the top of her head while she sits or naps. Watch for the heart.
 - Move the pointer near her front paws and she’ll take a little swipe.
 - Sweep the pointer along the bottom of the screen. When she’s in the mood, she’ll give chase. Look for the butt wiggle and try to dodge her jump.
 
-Poppy takes breaks between chases. When the cursor is high up, she runs underneath it and jumps as high as she can.
+Poppy takes breaks between ordinary chases, but a deliberate wiggle gets her attention during a break, too. When the cursor is high up, she runs underneath it and jumps as high as she can.
 
-![Poppy walking, scratching and chasing her toy mouse](Docs/Poppy.gif)
+## Look up
+
+Every so often, a robin appears after Poppy scratches at the edge of the screen. She climbs up after it, takes a swipe and slides back to the floor.
+
+![Poppy scaling the screen edge to chase a robin](Docs/Bird.gif)
+
+[Watch her longer routine, including the toy mouse](Docs/Poppy.gif)
 
 ## Bring Poppy home
 
@@ -44,4 +52,4 @@ dist/Poppy.app/Contents/MacOS/Poppy --smoke-test
 
 The first command checks motion on five desktop sizes and rasterises every action in both directions. The smoke test needs a logged-in graphical session. It exercises the live menu, switch, animation layers, simulated cursor activity and pause/resume logic without registering a login item.
 
-The universal app and release archive are in `dist/`. Run `./build.sh preview` to regenerate the animations in `.build/Poppy.gif` and `.build/Cursor.gif`.
+The universal app and release archive are in `dist/`. Run `./build.sh preview` to regenerate the animations in `.build/Poppy.gif`, `.build/Cursor.gif` and `.build/Bird.gif`.

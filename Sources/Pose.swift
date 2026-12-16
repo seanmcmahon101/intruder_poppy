@@ -1,7 +1,7 @@
 import Foundation
 
 enum Act: String, CaseIterable {
-    case sit, blep, nap, walk, jump, scratch, chase, pounce, play, escape
+    case sit, blep, nap, walk, jump, scratch, chase, pounce, play, escape, climb
 
     var moving: Bool { self == .walk || self == .chase }
     var airborne: Bool { self == .jump || self == .pounce }
@@ -21,6 +21,9 @@ struct Pose {
     var pitch: CGFloat = 0
     var crouch: CGFloat = 0
     var sleep: CGFloat = 0
+    var cling: CGFloat = 0
+    var climbPhase: CGFloat = 0
+    var swipe: CGFloat = 0
     var scratch: CGFloat = 0
     var tracking = false
     var stalk: CGFloat = 0
@@ -140,6 +143,9 @@ struct Pose {
             expression.open = 1
             tilt += dir*0.24*sin(t*tau)
             crouch = 0.45*pulse(t,0.12,0.33,0.41,0.64)
+        case .climb:
+            // The wall pose depends on the display and the bird's flight path.
+            break
         case .scratch:
             scratch = pulse(t,0,0.15,0.86,1)
             rake = unit((t-0.15)/0.71) * tau * 4

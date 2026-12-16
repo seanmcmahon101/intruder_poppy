@@ -50,8 +50,20 @@ if CommandLine.arguments.contains("--preview") {
         }
     }
     // A short loop drawn with the same poses as the app.
-    var stage = Playground(width:650/0.46)
-    let frames = Int(stage.beats.map(\.duration).reduce(0,+)*20)
+    try encode(".build/Bird.gif",125) { i in
+        let t = CGFloat(i)/124
+        var frame = Scene(pose:Pose(.climb,t,clock:t*6.25,facing:1),x:719,mouseX:nil,fps:40)
+        frame.followBird(t,width:900,height:1280)
+        return bitmap(396,566) { c in
+            c.gradient(pt(0,0),pt(0,566),[rgb(0xd4e9e5),rgb(0x9dc5c6)])
+            c.group(frame.x*0.44,562-frame.pose.height*0.44,sx:0.44,sy:0.44) { c.poppy(frame.pose) }
+            if let b = frame.bird {
+                c.group(b.point.x*0.44,562-b.point.y*0.44,sx:0.44,sy:0.44) { c.robin(b) }
+            }
+        }
+    }
+    var stage = Playground(width:650/0.46,height:820)
+    let frames = Int((stage.beats.map(\.duration).reduce(0,+)+5.5)*20)
     try encode(".build/Poppy.gif",frames) { _ in
         let scene = stage.scene
         stage.advance(0.05)
@@ -66,6 +78,9 @@ if CommandLine.arguments.contains("--preview") {
             if p.mouseHeight <= 80 { drawMouse() }
             c.group(scene.x*0.46,371-p.height*0.46,sx:0.46,sy:0.46) { c.poppy(p) }
             if p.mouseHeight > 80 { drawMouse() }
+            if let b = scene.bird {
+                c.group(b.point.x*0.46,371-b.point.y*0.46,sx:0.46,sy:0.46) { c.robin(b) }
+            }
         }
     }
 } else {

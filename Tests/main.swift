@@ -13,8 +13,8 @@ for width: CGFloat in [900, 2600, 3800, 6900, 12000] {
         actions.insert(beat.act)
         precondition(scene.x >= 180 && scene.x <= width-180)
         precondition(abs(scene.x-last.x) < 40)
-        precondition(scene.pose.height >= 0 && scene.pose.height <= 365)
-        precondition(beat.act.airborne || scene.pose.height == 0)
+        precondition(scene.pose.height >= 0 && scene.pose.height <= (beat.act == .climb ? stage.height-405 : 365))
+        precondition(beat.act == .climb || beat.act.airborne || scene.pose.height == 0)
         precondition(scene.pose.expression.open >= 0 && scene.pose.expression.open <= 1)
         precondition((scene.mouseX != nil) == ([.chase,.pounce,.play,.escape].contains(beat.act)))
         if beat.act == .scratch {
@@ -56,7 +56,7 @@ for act in Act.allCases {
         }
     }
 }
-print("PASS: 720 rendered frames, both directions, no empty or cropped sprites")
+print("PASS: 792 rendered frames, both directions, no empty or cropped sprites")
 
 // For every planted foot, world-space contact must stay still. During the
 // recovery swing the same foot must advance in the direction of travel.
@@ -174,3 +174,72 @@ for width: CGFloat in [900,2800,5900,12000] {
     }
 }
 print("PASS: pointer pursuit, turns, hip wiggles, bounded jumps and continuous landings")
+
+// Interrupt the middle of every activity, including an actual airborne pose,
+// a nap, the mouse chase and a wall climb. Exercise both wiggle axes.
+for height: CGFloat in [820,1700,3400] {
+    var itinerary = Playground(width:3600,height:height)
+    var visited = Set<Act>()
+    for _ in 0..<90 {
+        let beat = itinerary.beats[0]
+        var copy = itinerary
+        copy.advance(beat.duration*0.5)
+        itinerary.advance(beat.duration+0.000001)
+        if beat.turn || visited.contains(beat.act) { continue }
+        visited.insert(beat.act)
+        let base = copy.scene
+        if beat.act == .climb {
+            precondition(base.pose.height > (height-468)*0.38 && base.bird != nil)
+        }
+        for vertical in [false,true] {
+            var stage = copy
+            var cursor = CursorPlay()
+            let x = base.x + (base.x < 1800 ? 175 : -175)
+            let y = base.pose.height+180
+            var seen = Set<Hunt.Phase>()
+            for i in 0..<145 {
+                let offset = i < 8 ? 42*sin(CGFloat(i)*1.4) : 0
+                let point = pt(x+(vertical ? 0 : offset),y+(vertical ? offset : 0))
+                let frame = cursor.update(1.0/30,pointer:point,stage:&stage)
+                if let phase = cursor.hunt?.phase {
+                    seen.insert(phase)
+                    precondition(frame.bird == nil && frame.mouseX == nil)
+                }
+                if i == 7 { precondition(!seen.isEmpty,"Wiggle missed during \(beat.act)") }
+                precondition(frame.pose.height >= 0 && frame.pose.height+405 < height)
+            }
+            precondition(seen.contains(.wiggle) && seen.contains(.leap) && seen.contains(.inspect))
+        }
+    }
+    precondition(visited == Set(Act.allCases))
+}
+print("PASS: immediate horizontal and vertical wiggle interruptions across all activities")
+
+for screenHeight: CGFloat in [820,1500,2600,4100] {
+    for d: CGFloat in [-1,1] {
+        var reached: CGFloat = 0
+        for i in 0...160 {
+            let t = CGFloat(i)/160
+            var frame = Scene(pose:Pose(.climb,t,clock:t*7,facing:d),x:d > 0 ? 2019 : 181,mouseX:nil,fps:40)
+            frame.followBird(t,width:2200,height:screenHeight)
+            let p = frame.pose
+            if let b = frame.bird {
+                precondition(b.point.y+78 < screenHeight && b.point.y > 78)
+            }
+            precondition(p.height+405 < screenHeight && p.height >= 0)
+            reached = max(reached,p.height)
+            if i == 160 { precondition(p.height == 0 && p.cling == 0 && frame.bird == nil) }
+            if i % 4 == 0 {
+                ctx.clear(CGRect(x:0,y:0,width:w,height:h))
+                canvas.group(300,16,sy:-1) { canvas.poppy(p) }
+                for y in [0,1,2,3,4,5,6,7,8,9,10,421,422,423,424] {
+                    for x in 0..<w {
+                        precondition(bytes[((h-1-y)*w+x)*4+3] < 70,"Clipped climbing pose")
+                    }
+                }
+            }
+        }
+        precondition(reached > 285)
+    }
+}
+print("PASS: both walls, climbing artwork, bird bounds and landings at four screen heights")

@@ -7,16 +7,22 @@ extension Canvas {
         let bob = (4 - 4*cos(2*p.stride)) * p.gait + (8 - 9*cos(2*p.stride)) * p.run
         let down = 51*p.crouch + 24*move + 24*p.run + 93*p.sleep - 19*p.scratch - bob
                  + 41*p.focus + 23*p.peek + 4*sin(2*p.rake)*p.scratch
-        let hipX = -10*d - d*(29*move + 34*p.sleep + 25*p.reach - 52*p.scratch + 69*p.stalk + 19*p.wiggle)
-        let hipY = -48 - bob - 25*p.lift - 13*p.gait - 27*p.stalk - 6*abs(p.wiggle)
-        let neckX = d * (36*move + 19*p.reach + 41*p.sleep + 74*p.scratch + 9*p.crouch + 27*p.focus + 25*p.stalk)
+        let hipX = d*23*p.cling - 10*d - d*(29*move + 34*p.sleep + 25*p.reach - 52*p.scratch + 69*p.stalk + 19*p.wiggle)
+        let hipY = -48 - 13*p.cling - bob - 25*p.lift - 13*p.gait - 27*p.stalk - 6*abs(p.wiggle)
+        let neckX = d * (16*p.cling + 36*move + 19*p.reach + 41*p.sleep + 74*p.scratch + 9*p.crouch + 27*p.focus + 25*p.stalk)
         let neckY = -139 + down * 0.72 - p.breath*2 - 21*p.lift + p.pitch*25
-        let headX = neckX + d * (12*move + 16*p.run + 14*p.sleep - 45*p.scratch + 11*p.focus + 14*p.stalk)
+        let headX = neckX + d * (-12*p.cling + 12*move + 16*p.run + 14*p.sleep - 45*p.scratch + 11*p.focus + 14*p.stalk)
         let headY = -195 + down - p.breath*2.8 - 22*p.lift + p.pitch*38 + 21*p.sleep + 26*p.stalk
         let frontX = neckX + d*(6 + 17*move)
         let backX = hipX - d*(15*move)
-        oval(d*(42*p.scratch-7-21*p.stalk), -3, 76 + move*40 + p.sleep*45 + 40*p.stalk, 7, rgb(0x21141c,0.16*(1-p.lift)))
+        oval(d*(42*p.scratch-7-21*p.stalk), -3, 76 + move*40 + p.sleep*45 + 40*p.stalk, 7, rgb(0x21141c,0.16*(1-p.lift)*(1-p.cling)))
         tail(p, hipX, hipY)
+        if p.cling > 0 {
+            group(sx:d) {
+                climbing(p,rear:true,far:true)
+                climbing(p,rear:false,far:true)
+            }
+        }
         // Interpolate each paw from its seated position without cross-fading legs.
         if move > 0 {
             leg(p,x:backX,y:hipY,rear:true,far:true)
@@ -57,7 +63,7 @@ extension Canvas {
             stroke(body,outline,3.5)
         }
         // Hind haunches fold down onto the feet when sitting.
-        if move < 1 {
+        if move < 1 && p.cling == 0 {
             group(hipX,hipY,sx:d,alpha:1-move) {
                 for s: CGFloat in [-1,1] {
                     group(0,0,sx:s) {
@@ -115,7 +121,12 @@ extension Canvas {
                 }
             }
         }
-        if p.scratch > 0 { scratching(p) }
+        if p.cling > 0 {
+            group(sx:d) {
+                climbing(p,rear:true,far:false)
+                climbing(p,rear:false,far:false)
+            }
+        } else if p.scratch > 0 { scratching(p) }
         if p.sleep > 0 {
             group(headX,0,alpha:p.sleep) {
                 for s: CGFloat in [-1,1] { paw(32*s,-12,0,false) }
@@ -129,10 +140,10 @@ extension Canvas {
         let wave = mix(23*p.swing + 11*sin(p.time*3.8), 12*sin(p.stride),p.gait)
         let length = 135 + 18*p.gait + wave + 17*p.lift - 17*p.sleep - 39*p.stalk + 36*p.tailFlick
         let tipX = x + side*min(length, p.tailRoom - abs(x) - 16, 256-abs(x))
-        let tipY = y - 73 - 17*mix(cos(p.time*2.2),cos(p.stride),p.gait) - p.gait*38 + 55*p.lift + 48*p.sleep - 58*p.stalk - 20*p.tailFlick
+        let tipY = min(-19,y - 73 - 17*mix(cos(p.time*2.2),cos(p.stride),p.gait) - p.gait*38 + 55*p.lift + 48*p.sleep - 58*p.stalk - 20*p.tailFlick + 88*p.cling)
         let a = pt(x,y+17)
         let b = pt(x+side*91,y+37-38*moving)
-        let c = pt(tipX-side*wave, tipY+86-69*p.lift-74*p.sleep-50*p.stalk)
+        let c = pt(tipX-side*wave, tipY+86-69*p.lift-74*p.sleep-50*p.stalk-135*p.cling)
         let end = pt(tipX,tipY)
         let line = Line(a.x,a.y).c(b.x,b.y,c.x,c.y,end.x,end.y)
         stroke(line,outline,27)
@@ -186,6 +197,26 @@ extension Canvas {
                 stroke(Line(5*s,5).q(4*s,7,5*s,10),rgb(0xb4a49e),2)
             }
         }
+    }
+
+    private func climbing(_ p: Pose, rear: Bool, far: Bool) {
+        // Opposite front and back paws grip together. Each planted paw
+        // travels down in local coordinates as the body climbs past it.
+        let side: CGFloat = far ? 1 : -1
+        let phase = (p.climbPhase/tau + (rear == far ? 0.5 : 0)).truncatingRemainder(dividingBy:1)
+        let swing = unit((phase-0.5)*2)
+        let step = 172*(phase-ease(swing))-43
+        let reach = !rear && !far ? p.swipe : 0
+        let anchor = rear ? pt(77+17*side,-56) : pt(100+11*side,-132)
+        let x = mix(rear ? -10+35*side : side*16,164-23*sin(.pi*swing),p.cling)
+        let target = (rear ? -60 : -164) + step + side*6
+        let y = mix(-12,min(-18,target),p.cling)-max(0,target+215)*reach
+        let elbow = pt((anchor.x+x)/2-17,(anchor.y+y)/2+(rear ? -21 : 19))
+        let start = pt(mix(side*18,anchor.x,p.cling),mix(rear ? -32 : -75,anchor.y,p.cling))
+        let path = Line(start.x,start.y).q(mix(start.x,elbow.x,p.cling),mix(-38,elbow.y,p.cling),x,y)
+        stroke(path,outline,34)
+        stroke(path,far ? dark : (rear ? coal : ginger),27)
+        paw(x,y,-1.4*p.cling,far)
     }
 
     private func scratching(_ p: Pose) {

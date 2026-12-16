@@ -1,8 +1,59 @@
 import Foundation
 
+// Track short reversals, not absolute speed alone. A single pass across the
+// desktop can attract attention without interrupting the current activity.
+private struct Tease {
+    private var anchor: P?
+    private var axis = P.zero
+    private var peak: CGFloat = 0
+    private var age: CGFloat = 0
+    private var turns = 0
+
+    mutating func sample(_ point: P?, near scene: Scene, dt: CGFloat) -> Bool {
+        guard let point, abs(point.x-scene.x) < 500,
+              abs(point.y-scene.pose.height-175) < 390 else {
+            self = Tease()
+            return false
+        }
+        age += dt
+        guard let origin = anchor, age < 0.37 else {
+            self = Tease()
+            anchor = point
+            return false
+        }
+        let dx = point.x-origin.x, dy = point.y-origin.y
+        let length = hypot(dx,dy)
+        if peak == 0 {
+            guard length >= 24 else { return false }
+            axis = pt(dx/length,dy/length)
+            peak = length
+            return false
+        }
+        let along = dx*axis.x+dy*axis.y
+        peak = max(peak,along)
+        guard peak-along >= 24 else { return false }
+        let speed = (peak+peak-along)/max(0.01,age)
+        turns += 1
+        let onHead = abs(point.x-scene.x) < 110 && abs(point.y-scene.pose.height-190) < 95
+        // A gentle rub on the forehead still earns a heart. Rapid teasing
+        // over her face is an invitation to play, even during a head scratch.
+        if (!onHead && speed > 210) || (turns >= 2 && speed > 610) {
+            self = Tease()
+            return true
+        }
+        anchor = pt(origin.x+peak*axis.x,origin.y+peak*axis.y)
+        axis = pt(-axis.x,-axis.y)
+        peak -= along
+        age = 0
+        return false
+    }
+}
+
 // Positive y is distance above the floor in drawing units. Only the current
 // pointer sample and a few short-lived movement estimates are needed.
 struct CursorPlay {
+    private var tease = Tease()
+    private var lastHuntFrame: Scene?
     private var previous: P?
     private var interest: CGFloat = 0
     private var nearMotion: CGFloat = 0
@@ -21,8 +72,17 @@ struct CursorPlay {
     mutating func update(_ dt: CGFloat, pointer: P?, stage: inout Playground) -> Scene {
         let base = stage.scene
         let width = stage.width
+        let current = lastHuntFrame ?? base
+        if tease.sample(pointer,near:current,dt:dt), let pointer {
+            if hunt == nil || hunt?.phase == .inspect || hunt?.phase == .sprint {
+                hunt = Hunt(start:current,target:pointer,teased:true)
+            } else if hunt?.phase == .leap {
+                hunt?.repeatOnLanding = true
+            }
+        }
         if var active = hunt {
             let result = active.step(dt, pointer: pointer, clock:stage.clock, width:width)
+            lastHuntFrame = result
             stage.clockDuringHunt(dt)
             if active.finished {
                 stage.resume(at:active.x, facing:active.dir)
@@ -144,8 +204,11 @@ struct Hunt {
     private var caught = false
     private var turns = 0
     private let initial: Pose
+    private let teased: Bool
+    var repeatOnLanding = false
 
-    init(start: Scene, target: P) {
+    init(start: Scene, target: P, teased: Bool = false) {
+        self.teased = teased
         initial = start.pose
         x = start.x
         dir = target.x >= start.x ? 1 : -1
@@ -167,7 +230,24 @@ struct Hunt {
         var pose = Pose(.sit,0,clock:clock,facing:dir)
         switch phase {
         case .notice:
-            let u = unit(elapsed/0.34)
+            // Settle interrupted poses onto the ground before pushing off.
+            let settle = max(teased ? 0.14 : 0.30,min(0.82,sqrt(initial.height/2500)))
+            let u = unit(elapsed/settle)
+            let keep = 1-ease(u)
+            pose.height = initial.height*keep
+            pose.scratch = initial.scratch*keep
+            pose.cling = initial.cling*keep
+            pose.climbPhase = initial.climbPhase
+            pose.rake = initial.rake
+            pose.run = initial.run*keep
+            pose.focus = initial.focus*keep
+            pose.tap = initial.tap*keep
+            pose.stalk = initial.stalk*keep
+            pose.lift = initial.lift*keep
+            pose.reach = initial.reach*keep
+            pose.pitch = initial.pitch*keep
+            pose.tilt = mix(pose.tilt,initial.tilt,keep)
+            pose.dir = initial.dir
             pose.crouch = 0.39*sin(.pi*u)
             pose.sleep = initial.sleep*(1-ease(u))
             pose.expression.open = mix(initial.expression.open,1,ease(u))
@@ -198,7 +278,7 @@ struct Hunt {
                 } else { enter(.wiggle) }
             }
         case .wiggle:
-            let t = unit(elapsed/1.08)
+            let t = unit(elapsed/(teased ? 0.76 : 1.08))
             pose.preparePounce(t)
             if abs(dx) > 820 && age < 5.1 {
                 pose.stalk *= 1-ramp(t,0.80,1)
@@ -226,7 +306,14 @@ struct Hunt {
             if let point = pointer, hypot(point.x-x-105*dir,point.y-pose.height-65) < 130 {
                 caught = true
             }
-            if t == 1 { enter(.inspect) }
+            if t == 1 {
+                if repeatOnLanding {
+                    repeatOnLanding = false
+                    caught = false
+                    dir = dx >= 0 ? 1 : -1
+                    enter(.wiggle)
+                } else { enter(.inspect) }
+            }
         case .inspect:
             let t = unit(elapsed/1.45)
             pose.bat = dir*pulse(t,0,0.15,0.23,0.39)
