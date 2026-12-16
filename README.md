@@ -1,6 +1,6 @@
 # Poppy
 
-Poppy is a little calico cat for the macOS menu bar. She walks along the bottom of your primary display, hops over imaginary obstacles, scratches at the edges and chases a tiny mouse. When she gets tired, she curls up for a nap.
+Poppy is a little calico cat for the macOS menu bar. She walks along the bottom of your primary display, hops over imaginary obstacles, scratches at the edges and trades playful taps with a tiny mouse. When she gets tired, she curls up for a nap.
 
 ![Poppy walking, scratching, chasing a mouse and napping](Docs/Poppy.gif)
 
@@ -30,6 +30,6 @@ Run the following on a Mac with Xcode and its command-line tools.
 dist/Poppy.app/Contents/MacOS/Poppy --smoke-test
 ```
 
-The first command checks motion on five desktop sizes and rasterises every action in both directions. The smoke test needs a logged-in graphical session. It exercises the live menu, switch, windows and pause/resume logic without registering a login item.
+The first command checks motion on five desktop sizes and rasterises every action in both directions. The smoke test needs a logged-in graphical session. It exercises the live menu, switch, animation layers and pause/resume logic without registering a login item.
 
 The universal app and release archive are in `dist/`. Run `./build.sh preview` to regenerate the short animation in `.build/Poppy.gif`.

@@ -58,10 +58,10 @@ final class StageWindow: NSPanel {
         let id = Int(pose.dir) * (pose.run == 1 ? 2 : 1)
         if cycleID != id { cycleID = id; cycle.removeAll() }
         if pose.gait == 1 && pose.expression.open == 1 && pose.tailRoom > 259 {
-            let frame = Int((pose.stride/tau*16).rounded()) % 16
+            let frame = Int((pose.stride/tau*24).rounded()) % 24
             if let cached = cycle[frame] { return cached }
             var step = pose
-            step.stride = CGFloat(frame)*tau/16
+            step.stride = CGFloat(frame)*tau/24
             step.swing = 0.5*sin(step.stride)
             step.time = step.stride / 3.8
             let result = image(cat.bounds.size,scale:scale) { $0.poppy(step) }
@@ -77,8 +77,9 @@ final class StageWindow: NSPanel {
         mouse.isHidden = scene.mouseX == nil
         if let x = scene.mouseX {
             mouse.bounds.size = CGSize(width:ceil(184*scale),height:ceil(68*scale)+4)
-            mouse.position = pt(x*scale,0)
-            mouse.contents = image(mouse.bounds.size,scale:scale) { $0.mouse(scene.pose.time,scene.pose.dir) }
+            mouse.zPosition = scene.pose.mouseHeight > 80 ? 1 : 0
+            mouse.position = pt(x*scale,scene.pose.mouseHeight*scale)
+            mouse.contents = image(mouse.bounds.size,scale:scale) { $0.mouse(scene.pose) }
         }
         cat.bounds.size = CGSize(width:ceil(556*scale),height:ceil(405*scale)+5)
         cat.position = pt(scene.x*scale,scene.pose.height*scale)

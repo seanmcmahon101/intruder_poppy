@@ -31,33 +31,22 @@ func encode(_ path: String, _ count: Int = 1, _ frame: (Int)->CGImage) throws {
 
 if CommandLine.arguments.contains("--preview") {
     // A short loop drawn with the same poses as the app.
-    let sequence: [(Act,Int,CGFloat)] = [
-        (.blep,40,330),(.walk,45,567),(.scratch,49,567),
-        (.chase,39,212),(.pounce,21,83),(.nap,72,83),(.jump,30,330)
-    ]
-    try encode(".build/Poppy.gif",sequence.reduce(0){$0+$1.1}) { index in
-        bitmap(650,315) { c in
-            c.gradient(pt(0,0),pt(0,315),[rgb(0xd4e9e5),rgb(0x9dc5c6)])
-            var start: CGFloat = 330
-            var local = index
-            var dir: CGFloat = 1
-            for (act,n,end) in sequence {
-                if end != start { dir = end > start ? 1 : -1 }
-                if local < n {
-                    let t = CGFloat(local)/CGFloat(n), clock = CGFloat(index)/20
-                    var p = Pose(act,t,clock:clock,facing:dir,travel:abs(end-start)/0.46)
-                    let x = mix(start,end,p.distance)
-                    p.tailRoom = (dir > 0 ? x : 650-x)/0.46
-                    if act == .chase || act == .pounce {
-                        let mx = act == .chase ? x-121*ramp(t,0,0.25) : start-121-180*t
-                        c.group(mx,310,sx:0.46,sy:0.46) { c.mouse(clock,dir) }
-                    }
-                    c.group(x,310-p.height*0.46,sx:0.46,sy:0.46) { c.poppy(p) }
-                    break
+    var stage = Playground(width:650/0.46)
+    let frames = Int(stage.beats.map(\.duration).reduce(0,+)*20)
+    try encode(".build/Poppy.gif",frames) { _ in
+        let scene = stage.scene
+        stage.advance(0.05)
+        return bitmap(650,375) { c in
+            c.gradient(pt(0,0),pt(0,375),[rgb(0xd4e9e5),rgb(0x9dc5c6)])
+            let p = scene.pose
+            func drawMouse() {
+                if let mx = scene.mouseX {
+                    c.group(mx*0.46,371-p.mouseHeight*0.46,sx:0.46,sy:0.46) { c.mouse(p) }
                 }
-                local -= n
-                start = end
             }
+            if p.mouseHeight <= 80 { drawMouse() }
+            c.group(scene.x*0.46,371-p.height*0.46,sx:0.46,sy:0.46) { c.poppy(p) }
+            if p.mouseHeight > 80 { drawMouse() }
         }
     }
 } else {

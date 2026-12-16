@@ -59,7 +59,9 @@ struct Playground {
         let gap = min(0.3,465/(width-2*margin))
         append(.chase, to:right ? 1-gap : gap)
         append(.pounce, to:right ? 1 : 0)
-        append(.blep,2.9)
+        append(.play, 2.45)
+        append(.escape, 1.01 + (width-margin-385+95)/1570)
+        append(.blep, 2.9)
     }
 
     private mutating func plan() {
@@ -92,6 +94,17 @@ struct Playground {
         let beat = beats[0], t = elapsed/beat.duration
         let travel = abs(beat.end-beat.start)
         var pose = Pose(beat.act,t,clock:clock,facing:beat.facing,travel:travel)
+        if beat.act == .escape {
+            if elapsed < 1.01 {
+                pose = Pose(.escape,elapsed/1.01,clock:clock,facing:beat.facing)
+            } else {
+                pose = Pose(.escape,1,clock:clock,facing:beat.facing)
+                pose.mouseOffset = -385 - (elapsed-1.01)*1570
+                let settle = ramp(t,0.83,1)
+                pose.expression.lookX = beat.facing*mix(-1,0.18,settle)
+                pose.expression.lookY *= 1-settle
+            }
+        }
         let x = mix(beat.start,beat.end,pose.distance)
         if beat.turn {
             pose.tailSide = mix(beat.facing,-beat.facing,ease(t))
@@ -99,17 +112,11 @@ struct Playground {
             pose.crouch = 0.29*sin(.pi*t)
         }
         pose.tailRoom = pose.tailSide < 0 ? x : width-x
-        var mouseX: CGFloat?
-        if beat.act == .chase {
-            let extra = 290*ramp(t,0,0.25) + 34*sin(t*tau*3)
-            mouseX = x + extra*beat.facing
-        } else if beat.act == .pounce {
-            mouseX = beat.start + beat.facing * (290 + t*(travel+100))
-        }
+        let mouseX = pose.mouseOffset.map { x + $0*beat.facing }
         let fps: Double
         switch beat.act {
-        case .jump,.pounce,.chase: fps = 36
-        case .walk,.scratch: fps = 30
+        case .jump,.pounce,.chase,.escape: fps = 40
+        case .walk,.scratch,.play: fps = 30
         case .nap where pose.sleep == 1: fps = 8
         default: fps = beat.turn ? 24 : 14
         }

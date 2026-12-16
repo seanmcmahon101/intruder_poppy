@@ -1,7 +1,7 @@
 import Foundation
 
 enum Act: String, CaseIterable {
-    case sit, blep, nap, walk, jump, scratch, chase, pounce
+    case sit, blep, nap, walk, jump, scratch, chase, pounce, play, escape
 
     var moving: Bool { self == .walk || self == .chase }
     var airborne: Bool { self == .jump || self == .pounce }
@@ -22,6 +22,13 @@ struct Pose {
     var crouch: CGFloat = 0
     var sleep: CGFloat = 0
     var scratch: CGFloat = 0
+    var focus: CGFloat = 0
+    var tap: CGFloat = 0
+    var peek: CGFloat = 0
+    var mouseOffset: CGFloat?
+    var mouseHeight: CGFloat = 0
+    var mouseTurn: CGFloat = 1
+    var mouseSpeed: CGFloat = 1
     var rake: CGFloat = 0
     var tilt: CGFloat = 0
     var breath: CGFloat = 0
@@ -66,12 +73,16 @@ struct Pose {
             distance = t < 0.5 ? d : 1-d
             gait = pulse(t,0,0.12,0.88,1)
             run = action == .chase ? gait : 0
-            stride = distance * travel * tau / (action == .chase ? 380 : 211)
+            stride = distance * travel * tau / Self.strideLength(action == .chase)
             expression.lookX += dir*0.77*gait
             expression.lookY = 0.36 * gait
             expression.alert = run
             tilt += (0.1 + dir*0.08*sin(stride*2)) * gait
-            if action == .chase { expression.open = 1 }
+            if action == .chase {
+                expression.open = 1
+                mouseOffset = 290*ramp(t,0,0.2) + 34*sin(t*tau*3)
+                mouseHeight = 42*pulse(t,0.23,0.3,0.31,0.38)
+            }
         case .jump, .pounce:
             let u = unit((t-0.22)/0.58)
             let arc = 4*u*(1-u)
@@ -86,13 +97,78 @@ struct Pose {
             expression.alert = lift
             expression.open = 1 - pulse(t,0.78,0.82,0.85,0.91)
             tilt += dir * (0.22*pitch+0.09*lift)
+            if action == .pounce {
+                focus = ramp(t,0.8,1)
+                // The mouse brakes and turns at the edge as Poppy lands.
+                let relative = 290 + (travel+110-290)*(1-pow(1-t,2))
+                mouseOffset = relative-distance*travel
+                mouseTurn = 1-2*ramp(t,0.76,0.86)
+                mouseSpeed = 1-ramp(t,0.68,0.88)
+                expression.lookY += 0.92*focus
+                expression.lookX += dir*0.65*focus
+            }
+        case .play:
+            let first = pulse(t,0.09,0.24,0.30,0.44)
+            let second = pulse(t,0.48,0.65,0.69,0.81)
+            focus = 1-ramp(t,0.74,1)
+            tap = first+second
+            peek = pulse(t,0.25,0.44,0.51,0.63)
+            mouseTurn = -1
+            mouseSpeed = 0
+            mouseOffset = 110 + 20*pulse(t,0.24,0.33,0.36,0.52) + 21*pulse(t,0.65,0.72,0.76,1)
+            mouseHeight = 24*pulse(t,0.24,0.30,0.31,0.38) + 19*pulse(t,0.65,0.7,0.71,0.78)
+            expression.open = 1-0.55*peek
+            expression.lookY = 0.92
+            expression.lookX = dir*0.83
+            tilt += dir*(0.18*peek - 0.1*tap)
+            swing = sin(clock*6.4)
+        case .escape:
+            let leap = unit(t/0.73)
+            mouseOffset = 110-360*leap-135*ramp(t,0.73,1)
+            mouseHeight = 4*384*leap*(1-leap)
+            mouseTurn = -1
+            let tracking = ramp(t,0.12,0.57)
+            expression.lookX = dir*mix(0.83,-1,tracking)
+            expression.lookY = 0.92-1.92*pulse(t,0,0.22,0.46,0.75)
+            expression.alert = pulse(t,0.04,0.15,0.74,1)
+            expression.open = 1
+            tilt += dir*0.24*sin(t*tau)
+            crouch = 0.45*pulse(t,0.12,0.33,0.41,0.64)
         case .scratch:
             scratch = pulse(t,0,0.15,0.86,1)
             rake = unit((t-0.15)/0.71) * tau * 4
             expression.open = 1 - 0.34 * scratch * (0.5 + 0.5*cos(rake*2))
             expression.lookX += 0.8*dir*scratch
-            expression.lookY = -0.44*scratch
+            expression.lookY = 0.56*scratch
             tilt += dir*scratch*(0.16 + 0.04*sin(rake*2))
         }
+    }
+}
+
+extension Pose {
+    // A planted paw travels backwards relative to the shoulder at exactly
+    // the speed of the body. Only the airborne paw swings forwards.
+    static func strideLength(_ running: Bool) -> CGFloat { running ? 314 : 158 }
+    func foot(rear: Bool, far: Bool) -> (x: CGFloat, lift: CGFloat) {
+        let offset = (rear ? mix(0.24,0.46,run) : 0) + (far ? mix(0.5,0.12,run) : 0)
+        let phase = (stride/tau + offset).truncatingRemainder(dividingBy:1)
+        let contact = mix(0.58,0.35,run)
+        let span = Self.strideLength(run > 0)*contact
+        if phase <= contact {
+            return (span*(0.5-phase/contact)*gait,0)
+        }
+        let swing = (phase-contact)/(1-contact)
+        return (span*(ease(swing)-0.5)*gait,(25+19*run)*sin(.pi*swing)*gait)
+    }
+
+    // Coordinates relative to the shoulder, reflected by the artist for the left wall.
+    func scratchPaw(far: Bool) -> (shoulder: P, paw: P, contact: CGFloat) {
+        let phase = rake + (far ? .pi : 0)
+        let stroke = (1-cos(phase))/2
+        let shoulder = pt(mix(far ? 14 : -14,far ? 101 : 82,scratch),mix(-77,-99,scratch))
+        let x = 157 - max(0,-sin(phase))*30 - (far ? 5 : 0)
+        let y = -133 + 53*stroke - (far ? 16 : 0)
+        let hand = pt(mix(far ? 17 : -15,x,scratch),mix(-12,y,scratch)-20*sin(.pi*scratch))
+        return (shoulder,hand,max(0,sin(phase))*scratch)
     }
 }

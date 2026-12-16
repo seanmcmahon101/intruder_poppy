@@ -3,9 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export CLANG_MODULE_CACHE_PATH="$PWD/.build/cache" SWIFT_MODULECACHE_PATH="$PWD/.build/cache"
 mkdir -p .build/Poppy.iconset dist
-art=(Sources/{Canvas,Pose,Face,Poppy}.swift)
+art=(Sources/{Canvas,Pose,Face,Poppy,Playground}.swift)
 if [[ "${1:-}" == test ]]; then
-    swiftc -O -assert-config Debug "${art[@]}" Sources/Playground.swift Tests/main.swift -o .build/tests
+    swiftc -O -assert-config Debug "${art[@]}" Tests/main.swift -o .build/tests
     .build/tests
     exit
 fi
